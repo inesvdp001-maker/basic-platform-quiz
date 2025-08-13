@@ -599,7 +599,7 @@ const SECTIONS: Section[] = [
   questions: [
     {
       id: "meta_eet_meer",
-      text: "Eet je merkbaar meer dan leeftijdsgenoten met een gelijkaardig lichaamstype zonder aan te komen?",
+      text: "Ik eet merkbaar meer dan leeftijdsgenoten met een gelijkaardig lichaamstype zonder aan te komen?",
       kind: "single",
       options: [
         { value: "nee", label: "Nee" },
@@ -609,7 +609,7 @@ const SECTIONS: Section[] = [
     },
     {
       id: "meta_warm",
-      text: "Heb je het vaak warm of ga je snel zweten bij lichte inspanning of na het eten?",
+      text: "Ik heb het vaak warm of ga snel zweten bij lichte inspanning of na het eten?",
       kind: "single",
       options: [
         { value: "zelden", label: "Zelden" },
@@ -619,7 +619,7 @@ const SECTIONS: Section[] = [
     },
     {
       id: "meta_friemelen",
-      text: "Kun je moeilijk stilzitten (veel friemelen, rondlopen, kleine bewegingen)?",
+      text: "Ik kan moeilijk stilzitten (veel friemelen, rondlopen, kleine bewegingen)?",
       kind: "single",
       options: [
         { value: "zelden", label: "Zelden" },
@@ -629,7 +629,7 @@ const SECTIONS: Section[] = [
     },
     {
       id: "meta_stoelgang",
-      text: "Heb je vlotte stoelgang zonder klachten (ongeveer 1 à 3 keer per dag)?",
+      text: "Ik heb een vlotte stoelgang zonder klachten (ongeveer 1 à 3 keer per dag)?",
       kind: "single",
       options: [
         { value: "zelden", label: "Zelden" },
