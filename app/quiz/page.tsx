@@ -1,7 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from "react";
-
+import jsPDF from "jspdf";
+import {
+  Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip
+} from "recharts";
 // Wellbeing Base Platform Questionnaire
 // Built from the user's attached file (Dutch questions).
 // Features
@@ -421,6 +424,7 @@ const SECTIONS: Section[] = [
         text: "Mijn gezinssamenstelling ziet er als volgt uit:",
         kind: "multi",
         options: [
+          { value: "alleen", label: "alleenstaand" },
           { value: "partner", label: "enkel een partner" },
           { value: "alleen_klein", label: "alleenstaand met kleine kinderen" },
           { value: "alleen_groot", label: "alleenstaand met grote kinderen (+16)" },
@@ -449,7 +453,7 @@ const SECTIONS: Section[] = [
           { value: "zittend_deeltijd", label: "overwegend zittend werk - deeltijds" },
           { value: "actief", label: "werk met actieve beweging" },
           { value: "werkloos", label: "werkloos" },
-          { value: "langdurig ziek", label: "langdurig_ziek" },
+          { value: "langdurig_ziek", label: "langdurig ziek" },
           { value: "werkzoekend", label: "werkzoekend" },
         ],
       },
@@ -821,6 +825,19 @@ const WEIGHTS = {
 } as const;
 
 type SectionId = keyof typeof WEIGHTS;
+// 5 radar-factoren op basis van secties
+// - Aanleg & genetica = dna + bouw + gedrag
+// - Darmflora = darmflora
+// - Hormoonbalans = hormonen
+// - Biologische klok = klok
+// - Specifieke eigenschappen = extern + gezondheid + voeding
+const FACTOR_GROUPS: Record<string, SectionId[]> = {
+  "Aanleg & genetica": ["dna", "bouw", "gedrag"],
+  "Darmflora": ["darmflora"],
+  "Hormoonbalans": ["hormonen"],
+  "Biologische klok": ["klok"],
+  "Specifieke eigenschappen": ["extern", "gezondheid", "voeding"],
+};
 
 function clamp01(n: number) { return Math.max(0, Math.min(1, n)); }
 
@@ -1156,6 +1173,17 @@ A.add(Math.max(0.4, 1 - klachtenCount * 0.15), 1);
 
   return { sectionScores, total, profiles };
 }
+// Bouw radar-data op uit sectionScores:
+// pct = (som behaalde punten factor) / (som maximale punten factor) * 100
+function computeFactorData(answers: Answers) {
+  const { sectionScores } = scoreAll(answers);
+  return Object.entries(FACTOR_GROUPS).map(([label, sections]) => {
+    const maxPoints = sections.reduce((s, k) => s + WEIGHTS[k], 0);
+    const earned = sections.reduce((s, k) => s + (sectionScores[k] ?? 0), 0);
+    const pct = Math.round((earned / maxPoints) * 100);
+    return { factor: label, score: pct };
+  });
+}
 
 function ResultCard({ result }: { result: ScoreBreakdown }) {
   const entries = Object.entries(result.sectionScores);
@@ -1201,13 +1229,107 @@ function ResultCard({ result }: { result: ScoreBreakdown }) {
     </section>
   );
 }
+function getFactorAdvice(factor: string, pct: number): string {
+  const hi = pct >= 75;
+  const mid = pct >= 50;
+
+  switch (factor) {
+    case "Aanleg & genetica":
+      return hi
+        ? "Sterke basis vanuit DNA/gedrag; focus op behoud en finetunen."
+        : mid
+        ? "Goede basis; werk aan consistente gewoonten voor extra winst."
+        : "Aanleg is deels gegeven; compenseer met structuur in bewegen, slaap en voeding.";
+
+    case "Darmflora":
+      return hi
+        ? "Darmgezondheid oogt sterk; behoud diversiteit en vezels."
+        : mid
+        ? "Prima richting; voeg gefermenteerde voeding toe en mik op 25–35 g vezels/dag."
+        : "Versterk met vezelrijke planten, gefermenteerd en regelmaat; bespreek klachten met arts indien nodig.";
+
+    case "Hormoonbalans":
+      return hi
+        ? "Stabiele signalen; blijf focussen op slaap en eiwitrijke maaltijden."
+        : mid
+        ? "Redelijk stabiel; let op suikerschommelingen en stressmanagement."
+        : "Beperk suikerdips, structureer maaltijden en prioriteer slaap & krachttraining.";
+
+    case "Biologische klok":
+      return hi
+        ? "Ritme past goed; hou vaste bed- en wektijden aan."
+        : mid
+        ? "Werk aan regelmaat (licht in de ochtend, cafeïne na 14u beperken)."
+        : "Zet in op vaste routine, schermvrij uur en ochtendlicht voor betere synchronisatie.";
+
+    case "Specifieke eigenschappen":
+      return hi
+        ? "Externe context, gezondheid en voeding ondersteunen je goed."
+        : mid
+        ? "Kleine verbeteringen mogelijk (UPF beperken, beweging inbouwen)."
+        : "Pak laaghangend fruit aan: minder UPF, meer stappen, eenvoudige meal prep.";
+    default:
+      return "";
+  }
+}
+function FactorRadar({ answers }: { answers: Answers }) {
+  const data = computeFactorData(answers); // [{ factor, score }]
+
+  return (
+    <section className="mb-10">
+      <div className="rounded-2xl bg-white border border-gray-100 shadow-md p-6 md:p-8">
+        <h2 className="text-2xl font-semibold mb-4 text-blue-600">Radar Chart – 5 factoren</h2>
+
+        <div className="w-full h-[380px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <RadarChart data={data}>
+              <PolarGrid />
+              <PolarAngleAxis dataKey="factor" />
+              <PolarRadiusAxis angle={30} domain={[0, 100]} tickCount={6} />
+              {/* ▼ Tooltip voor exacte waarden */}
+              <Tooltip formatter={(v: number) => [`${v}%`, "Score"]} />
+              {/* ▼ Markers inschakelen met kleine puntjes */}
+              <Radar
+                name="Score (%)"
+                dataKey="score"
+                stroke="#2563eb"
+                fill="#2563eb"
+                fillOpacity={0.45}
+                dot={{ r: 3 }}
+              />
+            </RadarChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* ▼ Korte factoruitleg onder de grafiek */}
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          {data.map((row) => (
+            <div key={row.factor} className="rounded-xl border border-gray-200 p-3">
+              <div className="flex items-center justify-between">
+                <div className="font-medium">{row.factor}</div>
+                <div className="text-sm text-gray-600">{row.score}%</div>
+              </div>
+              <p className="text-sm text-gray-700 mt-1 leading-relaxed">
+                {getFactorAdvice(row.factor, row.score)}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-xs text-gray-600 mt-4">
+          Waarden zijn percentages (0–100), berekend op basis van je secties en hun weging in dit model.
+        </p>
+      </div>
+    </section>
+  );
+}
 
 export default function QuestionnaireApp() {
   const [answers, setAnswers] = usePersistedState<Answers>(STORAGE_KEY, {});
   const { pct, answered, total } = useProgress(answers);
   const [result, setResult] = useState<ScoreBreakdown | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [activeTab, setActiveTab] = useState<'vragenlijst' | 'resultaten'>('vragenlijst');
+  const [activeTab, setActiveTab] = useState<'vragenlijst' | 'resultaten' | 'radar'>('vragenlijst');
 
   function update(id: string, value: Answers[string]) {
     setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -1221,7 +1343,7 @@ function handleSubmit(e: React.FormEvent) {
   setActiveTab('resultaten'); // <-- nieuw
 }
 
-  function exportJSON() {
+function exportJSON() {
     const blob = new Blob(
       [JSON.stringify({ timestamp: new Date().toISOString(), answers }, null, 2)],
       { type: "application/json" }
@@ -1237,11 +1359,14 @@ function handleSubmit(e: React.FormEvent) {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <div className="max-w-5xl mx-auto px-4 py-8">
+        <div className="mb-6">
+    <img src="/TestjeBasis_banner.png" alt="Wellbeing Pyramid Banner" className="w-full rounded-xl shadow" />
+  </div>
         <header className="mb-6 flex flex-wrap items-start justify-between gap-6 md:gap-12">
           <div className="space-y-6 md:space-y-8">
-            <h1 className="text-3xl md:text-4xl font-extrabold leading-tight text-green-600">Vragenlijst Basisplatform</h1>
+            <h1 className="text-3xl md:text-4xl font-extrabold leading-tight text-black">Test je Basisplatform</h1>
             <p className="text-base md:text-lg text-gray-600">
-              Voer de vragen per sectie in en verzend onderaan. Voorlopig worden antwoorden lokaal bewaard.
+              Beantwoord volgende vragen en krijg een overzicht van je huidige basisplatform.
             </p>
           </div>
           <div className="mt-6 md:mt-0 flex items-center gap-4">
@@ -1280,6 +1405,17 @@ function handleSubmit(e: React.FormEvent) {
     >
       Resultaten
     </button>
+    <button
+  type="button"
+  role="tab"
+  aria-selected={activeTab === 'radar'}
+  onClick={() => setActiveTab('radar')}
+  className={activeTab === 'radar'
+    ? "px-3 py-2 border-b-2 border-black font-semibold"
+    : "px-3 py-2 text-gray-600 hover:text-gray-900"}
+>
+  Radar Chart
+</button>
   </nav>
 </div>
 
@@ -1322,7 +1458,7 @@ function handleSubmit(e: React.FormEvent) {
                       />
                     )}
                   </div>
-                ))}
+                ))} 
               </div>
             </SectionCard>
           ))}
@@ -1334,13 +1470,8 @@ function handleSubmit(e: React.FormEvent) {
             >
               Verzenden
             </button>
-            <button
-              type="button"
-              onClick={exportJSON}
-              className="rounded-2xl px-5 py-2.5 bg-white border border-gray-300 font-medium shadow-sm hover:bg-gray-50"
-            >
-              Exporteer JSON
-            </button>
+            
+
             <button
             type="button"
             onClick={() => {
@@ -1356,13 +1487,17 @@ function handleSubmit(e: React.FormEvent) {
         </form>
         )}
         {activeTab === 'resultaten' && (
-  result ? (
+        result ? (
     <ResultCard result={result} />
   ) : (
     <p className="text-gray-600">
       Nog geen resultaten — vul de vragenlijst in en klik <strong>Verzenden</strong>.
     </p>
   )
+)
+}
+{activeTab === 'radar' && (
+  <FactorRadar answers={answers} />
 )}
 
         <footer className="mt-10 text-xs text-gray-500">
